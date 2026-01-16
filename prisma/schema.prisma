@@ -1,0 +1,122 @@
+// Prisma Schema for HackDay Platform
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEAM
+  JUDGE
+}
+
+enum Track {
+  AGENTIC_AI
+  OPEN_INNOVATION
+}
+
+enum TeamStatus {
+  PENDING
+  TRACK_SELECTED
+  SUBMITTED
+  EVALUATED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  role      Role     @default(TEAM)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  team       Team?   @relation("TeamLeader")
+  judgeScores Score[] @relation("JudgeScores")
+
+  @@map("users")
+}
+
+model Team {
+  id               String     @id @default(uuid())
+  name             String     @unique
+  leaderId         String     @unique
+  track            Track?
+  customTechStack  String?    // JSON string or text for Open Innovation track
+  tags             String[]   // Array for custom tags
+  status           TeamStatus @default(PENDING)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  // Relations
+  leader      User         @relation("TeamLeader", fields: [leaderId], references: [id], onDelete: Cascade)
+  submissions Submission[]
+  scores      Score[]
+
+  @@map("teams")
+}
+
+model ProblemStatement {
+  id          String   @id @default(uuid())
+  title       String
+  description String   @db.Text
+  trackType   Track    @default(AGENTIC_AI)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  submissions Submission[]
+
+  @@map("problem_statements")
+}
+
+model Submission {
+  id                 String   @id @default(uuid())
+  teamId             String
+  problemStatementId String?  // Nullable for Open Innovation track
+  githubLink         String?
+  demoLink           String?  // Loom video link
+  description        String   @db.Text
+  pptUrl             String?
+  videoUrl           String?
+  submittedAt        DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  // Relations
+  team             Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  problemStatement ProblemStatement? @relation(fields: [problemStatementId], references: [id])
+
+  @@map("submissions")
+}
+
+model Score {
+  id             String   @id @default(uuid())
+  judgeId        String
+  teamId         String
+  criteriaScores Json     // JSON object for multiple criteria scores
+  totalScore     Float
+  feedback       String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  judge User @relation("JudgeScores", fields: [judgeId], references: [id], onDelete: Cascade)
+  team  Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  // Prevent duplicate scoring
+  @@unique([judgeId, teamId])
+  @@map("scores")
+}
+
+model SystemConfig {
+  id                   String   @id @default(uuid())
+  submissionsOpen      Boolean  @default(false)
+  leaderboardVisible   Boolean  @default(false)
+  updatedAt            DateTime @updatedAt
+
+  @@map("system_config")
+}
